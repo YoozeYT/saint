@@ -1,0 +1,835 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Shield, Zap, RefreshCw, Copy, Check, Plus, Trash2, LogOut,
+  LayoutDashboard, FileText, Key, AlertCircle, ExternalLink,
+  Edit3, CheckCircle, XCircle, ChevronDown, ChevronRight,
+  Lock, Eye, EyeOff, Calendar, Hash, Link, Info, X, Menu,
+  Clock, Users, TrendingUp, Package
+} from 'lucide-react';
+
+/* ─── DATA ──────────────────────────────────────────────── */
+const INITIAL_KEYS = [
+  {
+    id: '1',
+    code: 'SPOTIFY-SAINT782JKY',
+    duration: '2 Mesi',
+    maxUses: 1,
+    usesLeft: 1,
+    expiresAt: '',
+    productName: 'Spotify Premium 2 Mesi',
+    checkoutMessage: 'Ecco il tuo link esclusivo per 2 mesi gratuiti di Spotify Premium. Clicca per attivare subito.',
+    accessLink: 'https://www.spotify.com/referral/0039880088c04dbdc18fe8b08b40f8d8c90e92f4c884a0591aaf73',
+    instructions: 'Apri il link dal browser, accedi con il tuo account Spotify e goditi Premium gratis per 2 mesi.',
+    active: true,
+    createdAt: new Date().toISOString(),
+  }
+];
+
+const ADMIN_EMAIL = 'saint@admin.it';
+const ADMIN_PASS = 'Davide1234wgf';
+
+/* ─── HELPERS ──────────────────────────────────────────── */
+const maskEmail = (e) => {
+  const [u, d] = e.split('@');
+  return u.slice(0, 2) + '***@' + d;
+};
+const fmtDate = (iso) => {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString('it-IT', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+const isExpired = (k) => {
+  if (!k.expiresAt) return false;
+  return new Date(k.expiresAt) < new Date();
+};
+const isAvailable = (k) => k.active && !isExpired(k) && k.usesLeft > 0;
+
+/* ─── STYLES ────────────────────────────────────────────── */
+const G = {
+  card: { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 20, backdropFilter: 'blur(16px)' },
+  input: { background: '#111', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '14px 16px', color: '#f5f5f5', fontSize: 14, outline: 'none', width: '100%', fontFamily: 'Inter, sans-serif', boxSizing: 'border-box' },
+  btn: { background: '#e50914', border: 'none', borderRadius: 12, padding: '14px 24px', color: '#fff', fontWeight: 700, fontSize: 15, cursor: 'pointer', width: '100%', transition: 'all 0.2s ease', fontFamily: 'Inter, sans-serif' },
+  btnGhost: { background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '12px 20px', color: '#999', fontWeight: 600, fontSize: 14, cursor: 'pointer', transition: 'all 0.2s ease', fontFamily: 'Inter, sans-serif' },
+};
+
+/* ─── ROOT ──────────────────────────────────────────────── */
+export default function App() {
+  const [view, setView] = useState('home');
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminTab, setAdminTab] = useState('dashboard');
+  const [keys, setKeys] = useState(INITIAL_KEYS);
+  const [orders, setOrders] = useState([]);
+  const [inputKey, setInputKey] = useState('');
+  const [userEmail, setUserEmail] = useState('');
+  const [keyError, setKeyError] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [selectedKey, setSelectedKey] = useState(null);
+  const [shakeKey, setShakeKey] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState(false);
+
+  const triggerShake = () => {
+    setShakeKey(true);
+    setTimeout(() => setShakeKey(false), 500);
+  };
+
+  const verifyKey = () => {
+    setKeyError('');
+    const found = keys.find(k => k.code.trim() === inputKey.trim());
+    if (!found) { setKeyError('Codice non valido.'); triggerShake(); return; }
+    if (!found.active) { setKeyError('Questa licenza è stata disattivata.'); triggerShake(); return; }
+    if (isExpired(found)) { setKeyError('Questa licenza è scaduta.'); triggerShake(); return; }
+    if (found.usesLeft <= 0) { setKeyError('Licenza esaurita — nessun utilizzo rimanente.'); triggerShake(); return; }
+    setSelectedKey(found);
+    setView('checkout');
+    window.scrollTo(0, 0);
+  };
+
+  const completeRedemption = () => {
+    setEmailError('');
+    if (!userEmail.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) {
+      setEmailError('Inserisci un\'email valida.');
+      return;
+    }
+    setLoading(true);
+    setTimeout(() => {
+      setKeys(prev => prev.map(k =>
+        k.id === selectedKey.id ? { ...k, usesLeft: k.usesLeft - 1 } : k
+      ));
+      setOrders(prev => [{
+        id: Date.now().toString(),
+        timestamp: new Date().toISOString(),
+        email: userEmail,
+        keyCode: selectedKey.code,
+        productName: selectedKey.productName,
+        accessLink: selectedKey.accessLink,
+        checkoutMessage: selectedKey.checkoutMessage,
+        instructions: selectedKey.instructions,
+        status: 'completed',
+      }, ...prev]);
+      setLoading(false);
+      setView('success');
+      window.scrollTo(0, 0);
+    }, 1800);
+  };
+
+  const goHome = () => {
+    setView('home'); setInputKey(''); setUserEmail('');
+    setKeyError(''); setEmailError(''); setSelectedKey(null);
+    setMobileMenu(false);
+    window.scrollTo(0, 0);
+  };
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#080808', color: '#f0f0f0', fontFamily: 'Inter, sans-serif' }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+        *{box-sizing:border-box;margin:0;padding:0}
+        ::selection{background:rgba(229,9,20,0.25)}
+        ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:#111}::-webkit-scrollbar-thumb{background:#333;border-radius:3px}
+        @keyframes shake{0%,100%{transform:translateX(0)}15%{transform:translateX(-6px)}30%{transform:translateX(6px)}45%{transform:translateX(-4px)}60%{transform:translateX(4px)}75%{transform:translateX(-2px)}90%{transform:translateX(2px)}}
+        @keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes pulse-ring{0%{transform:scale(0.8);opacity:1}100%{transform:scale(2.2);opacity:0}}
+        @keyframes spin{to{transform:rotate(360deg)}}
+        @keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(200%)}}
+        .shake{animation:shake 0.45s ease both}
+        .fade-up{animation:fadeUp 0.5s ease both}
+        .spin{animation:spin 0.9s linear infinite}
+        .btn-red{transition:all 0.2s ease}
+        .btn-red:hover{background:#ff1a1a!important;transform:translateY(-1px);box-shadow:0 8px 32px rgba(229,9,20,0.35)}
+        .btn-red:active{transform:translateY(0)}
+        .btn-ghost:hover{background:rgba(255,255,255,0.08)!important;color:#f0f0f0!important}
+        .card-hover:hover{border-color:rgba(229,9,20,0.25)!important;transform:translateY(-3px);transition:all 0.25s ease}
+        .input-field:focus{border-color:#e50914!important;box-shadow:0 0 0 3px rgba(229,9,20,0.15)!important}
+        .nav-link:hover{color:#e50914}
+        .tab-btn:hover{background:rgba(229,9,20,0.08);color:#f0f0f0}
+        .row-hover:hover{background:rgba(255,255,255,0.03)}
+        .badge-green{background:rgba(34,197,94,0.12);color:#22c55e;border:1px solid rgba(34,197,94,0.2)}
+        .badge-red{background:rgba(229,9,20,0.12);color:#e50914;border:1px solid rgba(229,9,20,0.2)}
+        .badge-yellow{background:rgba(234,179,8,0.12);color:#eab308;border:1px solid rgba(234,179,8,0.2)}
+        .accordion-btn:hover{background:rgba(255,255,255,0.03)}
+        input:-webkit-autofill,input:-webkit-autofill:focus{-webkit-box-shadow:0 0 0 1000px #111 inset!important;-webkit-text-fill-color:#f0f0f0!important}
+        @media(max-width:768px){.desktop-only{display:none!important}.mobile-col{flex-direction:column!important}.two-col{grid-template-columns:1fr!important}.three-col{grid-template-columns:1fr!important}.admin-layout{flex-direction:column!important}.sidebar{width:100%!important;min-width:unset!important}}
+      `}</style>
+
+      {/* NAV */}
+      <nav style={{ position: 'sticky', top: 0, zIndex: 100, background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(24px)', borderBottom: '1px solid rgba(255,255,255,0.05)', padding: '0 24px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <button onClick={goHome} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18, fontWeight: 900, letterSpacing: '-0.5px' }}>
+          <span style={{ color: '#fff' }}>SAINT</span><span style={{ color: '#e50914' }}>REDEEM</span>
+        </button>
+        <div className="desktop-only" style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+          <button onClick={goHome} className="nav-link" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#999', fontSize: 14, fontWeight: 500, transition: 'color 0.2s', fontFamily: 'Inter, sans-serif' }}>Redeem</button>
+          <button onClick={() => { setView('admin'); setMobileMenu(false); }} style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, padding: '7px 16px', color: '#ccc', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'Inter, sans-serif' }}>Admin</button>
+        </div>
+        <button className="mobile-menu-btn" onClick={() => setMobileMenu(m => !m)} style={{ display: 'none', background: 'none', border: 'none', cursor: 'pointer', color: '#ccc', padding: 4 }}>
+          {mobileMenu ? <X size={22} /> : <Menu size={22} />}
+        </button>
+        <style>{`.mobile-menu-btn{display:none!important}@media(max-width:768px){.mobile-menu-btn{display:flex!important}}`}</style>
+      </nav>
+      {mobileMenu && (
+        <div style={{ background: '#0f0f0f', borderBottom: '1px solid rgba(255,255,255,0.06)', padding: '16px 24px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <button onClick={goHome} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ccc', fontSize: 15, fontWeight: 500, textAlign: 'left', fontFamily: 'Inter, sans-serif' }}>Redeem</button>
+          <button onClick={() => { setView('admin'); setMobileMenu(false); }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#e50914', fontSize: 15, fontWeight: 600, textAlign: 'left', fontFamily: 'Inter, sans-serif' }}>Admin</button>
+        </div>
+      )}
+
+      {/* VIEWS */}
+      {view === 'home' && <HomeView inputKey={inputKey} setInputKey={setInputKey} verifyKey={verifyKey} error={keyError} shake={shakeKey} />}
+      {view === 'checkout' && <CheckoutView email={userEmail} setEmail={setUserEmail} complete={completeRedemption} loading={loading} error={emailError} selectedKey={selectedKey} />}
+      {view === 'success' && <SuccessView order={orders[0]} goHome={goHome} />}
+      {view === 'admin' && <AdminView isAdmin={isAdmin} setIsAdmin={setIsAdmin} keys={keys} setKeys={setKeys} orders={orders} tab={adminTab} setTab={setAdminTab} goHome={goHome} />}
+    </div>
+  );
+}
+
+/* ─── HOME ──────────────────────────────────────────────── */
+function HomeView({ inputKey, setInputKey, verifyKey, error, shake }) {
+  const [faq, setFaq] = useState(null);
+
+  const faqs = [
+    { q: 'Come funziona il sistema di licenze?', a: 'Inserisci il codice licenza ricevuto. Il sistema verifica la validità, controlla utilizzi e scadenza, poi ti guida al checkout per ottenere l\'accesso.' },
+    { q: 'Posso usare la stessa chiave più volte?', a: 'Dipende dalla configurazione della licenza. Alcune permettono utilizzi multipli, altre sono monouso. Il numero di utilizzi rimanenti è gestito dal venditore.' },
+    { q: 'Cosa succede se la chiave è scaduta?', a: 'Le chiavi con scadenza impostata non sono più valide dopo la data di scadenza. Contatta il venditore per un rinnovo.' },
+    { q: 'Il link di accesso funziona su qualsiasi dispositivo?', a: 'Sì, i link generati funzionano su PC, smartphone, tablet e Smart TV. Consulta le istruzioni specifiche del prodotto acquistato.' },
+    { q: 'Ho perso il mio link, cosa faccio?', a: 'Reinserisci il codice licenza e completa nuovamente il checkout con la stessa email. Contatta il venditore se riscontri problemi.' },
+    { q: 'I miei dati sono al sicuro?', a: 'L\'email viene raccolta solo per collegare l\'ordine. Nessun dato di pagamento viene raccolto o memorizzato su questo sito.' },
+  ];
+
+  return (
+    <div>
+      {/* Hero background */}
+      <div style={{ background: 'radial-gradient(ellipse 90% 50% at 50% -5%, rgba(200,0,0,0.5) 0%, rgba(120,0,0,0.2) 40%, transparent 70%), #080808', paddingBottom: 80 }}>
+        {/* Hero text */}
+        <div className="fade-up" style={{ textAlign: 'center', padding: '80px 24px 60px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(229,9,20,0.1)', border: '1px solid rgba(229,9,20,0.2)', borderRadius: 100, padding: '6px 16px', marginBottom: 28 }}>
+            <div style={{ width: 6, height: 6, background: '#e50914', borderRadius: '50%' }} />
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#e50914', letterSpacing: '0.05em' }}>SISTEMA VERIFICATO SICURO</span>
+          </div>
+          <h1 style={{ fontSize: 'clamp(42px, 8vw, 80px)', fontWeight: 900, lineHeight: 1.05, letterSpacing: '-2px', marginBottom: 20 }}>
+            Redeem <span style={{ color: '#e50914' }}>Your Key</span>
+          </h1>
+          <p style={{ color: '#666', fontSize: 'clamp(15px, 2vw, 18px)', maxWidth: 480, margin: '0 auto' }}>
+            Sblocca il tuo accesso esclusivo in modo sicuro e istantaneo con le tue licenze premium.
+          </p>
+        </div>
+
+        {/* Main 2-col */}
+        <div className="two-col" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, maxWidth: 960, margin: '0 auto', padding: '0 24px' }}>
+          {/* Instructions */}
+          <div style={{ ...G.card, padding: 36 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 32 }}>
+              <div style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(229,9,20,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Info size={16} color="#e50914" />
+              </div>
+              <span style={{ fontWeight: 700, fontSize: 16 }}>Istruzioni</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+              {[
+                { t: 'Inserisci il tuo codice KEY', d: 'Digita il codice licenza ricevuto. Il sistema verificherà automaticamente validità, utilizzi e scadenza.' },
+                { t: 'Verifica Identità', d: 'Inserisci la tua email per collegare l\'accesso al tuo account in modo sicuro.' },
+                { t: 'Ottieni il Link Diretto', d: 'Ricevi il link di accesso e le istruzioni personalizzate per il tuo prodotto.' },
+              ].map((s, i) => (
+                <div key={i} style={{ display: 'flex', gap: 16 }}>
+                  <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                    <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(229,9,20,0.12)', border: '1.5px solid rgba(229,9,20,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800, color: '#e50914' }}>{i + 1}</div>
+                    {i < 2 && <div style={{ width: 1.5, height: 32, background: 'rgba(229,9,20,0.15)' }} />}
+                  </div>
+                  <div style={{ paddingTop: 4 }}>
+                    <p style={{ fontWeight: 700, fontSize: 14, color: '#e50914', marginBottom: 6 }}>Step {i + 1}: {s.t}</p>
+                    <p style={{ color: '#666', fontSize: 13, lineHeight: 1.6 }}>{s.d}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div style={{ marginTop: 32, background: 'rgba(234,179,8,0.06)', border: '1px solid rgba(234,179,8,0.15)', borderRadius: 12, padding: '14px 16px' }}>
+              <p style={{ color: '#eab308', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>💡 Nota: Riutilizza la tua chiave</p>
+              <p style={{ color: '#666', fontSize: 12, lineHeight: 1.5 }}>Se perdi il link, reinserisci il codice. Il sistema recupererà il tuo accesso precedente.</p>
+            </div>
+          </div>
+
+          {/* Form */}
+          <div style={{ ...G.card, padding: 36, display: 'flex', flexDirection: 'column' }}>
+            {/* Stepper */}
+            <div style={{ display: 'flex', alignItems: 'center', marginBottom: 32 }}>
+              {['Verifica KEY', 'Processing', 'Accesso'].map((s, i) => (
+                <React.Fragment key={i}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                    <div style={{ width: 28, height: 28, borderRadius: '50%', background: i === 0 ? '#e50914' : 'rgba(255,255,255,0.06)', border: i === 0 ? 'none' : '1.5px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800, color: i === 0 ? '#fff' : '#444' }}>{i + 1}</div>
+                    <span style={{ fontSize: 10, fontWeight: 600, color: i === 0 ? '#e50914' : '#444', whiteSpace: 'nowrap' }}>{s}</span>
+                  </div>
+                  {i < 2 && <div style={{ flex: 1, height: 1.5, background: 'rgba(255,255,255,0.06)', margin: '0 6px', marginBottom: 18 }} />}
+                </React.Fragment>
+              ))}
+            </div>
+
+            <h3 style={{ fontWeight: 800, fontSize: 20, marginBottom: 6 }}>Enter Activation Code</h3>
+            <p style={{ color: '#555', fontSize: 13, marginBottom: 24 }}>Inserisci il codice KEY per generare il tuo accesso</p>
+
+            <label style={{ fontSize: 11, fontWeight: 700, color: '#666', letterSpacing: '0.08em', marginBottom: 8, display: 'block' }}>KEY CODE</label>
+            <input
+              className={`input-field${shake ? ' shake' : ''}`}
+              style={{ ...G.input, fontFamily: 'monospace', fontSize: 15, letterSpacing: '0.04em', borderColor: error ? '#e50914' : 'rgba(255,255,255,0.1)', transition: 'border-color 0.2s, box-shadow 0.2s' }}
+              value={inputKey}
+              onChange={e => setInputKey(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && verifyKey()}
+              placeholder="XXXX-XXXX-XXXX"
+            />
+            {error && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#e50914', fontSize: 12, marginTop: 8, fontWeight: 500 }}>
+                <AlertCircle size={13} />{error}
+              </div>
+            )}
+
+            <button className="btn-red" onClick={verifyKey} style={{ ...G.btn, marginTop: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+              Verify & Generate <ChevronRight size={16} />
+            </button>
+
+            {/* Badges */}
+            <div style={{ display: 'flex', gap: 8, marginTop: 20, justifyContent: 'center', flexWrap: 'wrap' }}>
+              {[{ icon: Lock, label: 'Encrypted' }, { icon: Zap, label: 'Instant' }, { icon: Shield, label: 'Secure' }].map(({ icon: Icon, label }) => (
+                <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 100, padding: '5px 12px' }}>
+                  <Icon size={11} color="#e50914" />
+                  <span style={{ fontSize: 11, fontWeight: 600, color: '#555' }}>{label}</span>
+                </div>
+              ))}
+            </div>
+            <p style={{ textAlign: 'center', color: '#333', fontSize: 11, marginTop: 12 }}>I link non vengono mai memorizzati localmente.</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Why Choose Us */}
+      <div style={{ padding: '80px 24px', maxWidth: 960, margin: '0 auto' }}>
+        <div style={{ textAlign: 'center', marginBottom: 48 }}>
+          <h2 style={{ fontSize: 'clamp(28px, 5vw, 42px)', fontWeight: 800, letterSpacing: '-1px', marginBottom: 12 }}>
+            Perché Scegliere <span style={{ color: '#e50914' }}>Noi</span>
+          </h2>
+          <p style={{ color: '#555', fontSize: 15 }}>Accesso sicuro, veloce e affidabile alle tue licenze premium</p>
+        </div>
+        <div className="three-col" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+          {[
+            { icon: Shield, title: 'Backend Sicuro', desc: 'Tutte le licenze sono gestite esclusivamente dal nostro backend sicuro, garantendo zero leak e massima privacy.' },
+            { icon: Zap, title: 'Accesso Immediato', desc: 'Il link di accesso viene generato istantaneamente alla verifica della chiave. Nessuna attesa.' },
+            { icon: RefreshCw, title: 'Accesso Persistente', desc: 'Perso il link? Reinserisci la chiave. Il tuo profilo è permanentemente collegato alla licenza.' },
+          ].map(({ icon: Icon, title, desc }) => (
+            <div key={title} className="card-hover" style={{ ...G.card, padding: 28, cursor: 'default', transition: 'all 0.25s ease' }}>
+              <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(229,9,20,0.1)', border: '1px solid rgba(229,9,20,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 20 }}>
+                <Icon size={20} color="#e50914" />
+              </div>
+              <h4 style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>{title}</h4>
+              <p style={{ color: '#555', fontSize: 13, lineHeight: 1.7 }}>{desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* FAQ */}
+      <div style={{ padding: '0 24px 100px', maxWidth: 720, margin: '0 auto' }}>
+        <div style={{ textAlign: 'center', marginBottom: 40 }}>
+          <h2 style={{ fontSize: 'clamp(26px, 4vw, 38px)', fontWeight: 800, letterSpacing: '-1px', marginBottom: 10 }}>
+            Domande <span style={{ color: '#e50914' }}>Frequenti</span>
+          </h2>
+        </div>
+        <div style={{ borderRadius: 16, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.06)' }}>
+          {faqs.map((f, i) => (
+            <div key={i} style={{ borderBottom: i < faqs.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none' }}>
+              <button className="accordion-btn" onClick={() => setFaq(faq === i ? null : i)} style={{ width: '100%', background: 'rgba(255,255,255,0.01)', border: 'none', padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', textAlign: 'left', transition: 'background 0.2s', fontFamily: 'Inter, sans-serif' }}>
+                <span style={{ fontWeight: 600, fontSize: 14, color: '#ddd' }}>{f.q}</span>
+                <ChevronDown size={16} color="#555" style={{ transform: faq === i ? 'rotate(180deg)' : 'none', transition: 'transform 0.25s ease', flexShrink: 0, marginLeft: 16 }} />
+              </button>
+              {faq === i && (
+                <div style={{ padding: '0 24px 20px', color: '#666', fontSize: 13, lineHeight: 1.75 }}>{f.a}</div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Footer */}
+      <div style={{ borderTop: '1px solid rgba(255,255,255,0.05)', padding: '24px', textAlign: 'center', color: '#333', fontSize: 12 }}>
+        <span><span style={{ color: '#fff', fontWeight: 700 }}>SAINT</span><span style={{ color: '#e50914', fontWeight: 700 }}>REDEEM</span></span>
+        <span style={{ margin: '0 12px' }}>•</span>
+        <span>Sistema Generazione Sicuro 2025</span>
+      </div>
+    </div>
+  );
+}
+
+/* ─── CHECKOUT ──────────────────────────────────────────── */
+function CheckoutView({ email, setEmail, complete, loading, error, selectedKey }) {
+  const valid = email.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+  return (
+    <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 24px', background: 'radial-gradient(ellipse 80% 50% at 50% 0%, rgba(150,0,0,0.25) 0%, transparent 60%), #080808' }}>
+      <div className="fade-up" style={{ ...G.card, padding: 40, width: '100%', maxWidth: 480 }}>
+        {/* Stepper */}
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 36 }}>
+          {['Verifica KEY', 'Processing', 'Accesso'].map((s, i) => (
+            <React.Fragment key={i}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
+                <div style={{ width: 26, height: 26, borderRadius: '50%', background: i === 0 ? 'rgba(229,9,20,0.2)' : i === 1 ? '#e50914' : 'rgba(255,255,255,0.06)', border: i === 0 ? '1.5px solid rgba(229,9,20,0.4)' : i === 1 ? 'none' : '1.5px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800, color: i === 0 ? '#e50914' : i === 1 ? '#fff' : '#444' }}>
+                  {i === 0 ? <Check size={12} /> : i + 1}
+                </div>
+                <span style={{ fontSize: 10, fontWeight: 600, color: i === 1 ? '#e50914' : '#444', whiteSpace: 'nowrap' }}>{s}</span>
+              </div>
+              {i < 2 && <div style={{ flex: 1, height: 1.5, background: i === 0 ? 'rgba(229,9,20,0.3)' : 'rgba(255,255,255,0.06)', margin: '0 6px', marginBottom: 18 }} />}
+            </React.Fragment>
+          ))}
+        </div>
+
+        <h3 style={{ fontWeight: 800, fontSize: 22, marginBottom: 6 }}>Completa il Checkout</h3>
+        <p style={{ color: '#555', fontSize: 13, marginBottom: 28 }}>Inserisci la tua email per ricevere l'accesso</p>
+
+        {/* Product summary */}
+        <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12, padding: '16px 20px', marginBottom: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+            <span style={{ color: '#555', fontSize: 12, fontWeight: 600 }}>PRODOTTO</span>
+            <span style={{ fontSize: 13, fontWeight: 700 }}>{selectedKey?.productName}</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+            <span style={{ color: '#555', fontSize: 12, fontWeight: 600 }}>DURATA</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#22c55e' }}>{selectedKey?.duration}</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span style={{ color: '#555', fontSize: 12, fontWeight: 600 }}>CODICE</span>
+            <span style={{ fontFamily: 'monospace', fontSize: 13, color: '#666' }}>{selectedKey?.code?.slice(0, 8)}****</span>
+          </div>
+        </div>
+
+        <label style={{ fontSize: 11, fontWeight: 700, color: '#666', letterSpacing: '0.08em', display: 'block', marginBottom: 8 }}>IL TUO INDIRIZZO EMAIL</label>
+        <div style={{ position: 'relative' }}>
+          <input
+            className="input-field"
+            type="email"
+            style={{ ...G.input, borderColor: error ? '#e50914' : valid && email ? '#22c55e' : 'rgba(255,255,255,0.1)', paddingRight: 44, transition: 'all 0.2s' }}
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && complete()}
+            placeholder="tua@email.com"
+          />
+          {valid && email && <Check size={16} color="#22c55e" style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)' }} />}
+        </div>
+        {error && <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#e50914', fontSize: 12, marginTop: 8 }}><AlertCircle size={13} />{error}</div>}
+
+        <button className="btn-red" onClick={complete} disabled={loading} style={{ ...G.btn, marginTop: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: loading ? 0.8 : 1 }}>
+          {loading ? <><RefreshCw size={16} className="spin" /> Verifica in corso...</> : <>Completa Ordine <ChevronRight size={16} /></>}
+        </button>
+        <p style={{ textAlign: 'center', color: '#333', fontSize: 11, marginTop: 14 }}>🔒 I tuoi dati non vengono condivisi con terze parti</p>
+      </div>
+    </div>
+  );
+}
+
+/* ─── SUCCESS ───────────────────────────────────────────── */
+function SuccessView({ order, goHome }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    navigator.clipboard.writeText(order?.accessLink || '');
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  };
+
+  return (
+    <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 24px', background: 'radial-gradient(ellipse 70% 45% at 50% 0%, rgba(0,100,0,0.15) 0%, transparent 55%), #080808' }}>
+      <div className="fade-up" style={{ ...G.card, padding: 40, width: '100%', maxWidth: 520, textAlign: 'center' }}>
+        {/* Stepper */}
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 36 }}>
+          {['Verifica KEY', 'Processing', 'Accesso'].map((s, i) => (
+            <React.Fragment key={i}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
+                <div style={{ width: 26, height: 26, borderRadius: '50%', background: i < 2 ? 'rgba(34,197,94,0.15)' : '#22c55e', border: i < 2 ? '1.5px solid rgba(34,197,94,0.3)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800, color: i < 2 ? '#22c55e' : '#fff' }}>
+                  <Check size={12} />
+                </div>
+                <span style={{ fontSize: 10, fontWeight: 600, color: i === 2 ? '#22c55e' : '#22c55e', whiteSpace: 'nowrap' }}>{s}</span>
+              </div>
+              {i < 2 && <div style={{ flex: 1, height: 1.5, background: 'rgba(34,197,94,0.3)', margin: '0 6px', marginBottom: 18 }} />}
+            </React.Fragment>
+          ))}
+        </div>
+
+        <div style={{ width: 72, height: 72, borderRadius: '50%', background: 'rgba(34,197,94,0.1)', border: '2px solid rgba(34,197,94,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px' }}>
+          <CheckCircle size={36} color="#22c55e" />
+        </div>
+        <h2 style={{ fontWeight: 800, fontSize: 26, marginBottom: 8 }}>Accesso Garantito!</h2>
+        <p style={{ color: '#555', fontSize: 14, marginBottom: 32 }}>Il tuo ordine è stato completato con successo.</p>
+
+        {/* Message */}
+        {order?.checkoutMessage && (
+          <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 14, padding: '18px 20px', marginBottom: 16, textAlign: 'left' }}>
+            <p style={{ color: '#888', fontSize: 13, lineHeight: 1.7 }}>{order.checkoutMessage}</p>
+          </div>
+        )}
+
+        {/* Link */}
+        <div style={{ background: 'rgba(229,9,20,0.05)', border: '1px solid rgba(229,9,20,0.15)', borderRadius: 14, padding: '18px 20px', marginBottom: 16, textAlign: 'left' }}>
+          <p style={{ color: '#555', fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', marginBottom: 8 }}>LINK DI ACCESSO</p>
+          <p style={{ color: '#e50914', fontFamily: 'monospace', fontSize: 12, wordBreak: 'break-all', lineHeight: 1.6 }}>{order?.accessLink}</p>
+        </div>
+
+        {/* Instructions */}
+        {order?.instructions && (
+          <div style={{ background: 'rgba(234,179,8,0.05)', border: '1px solid rgba(234,179,8,0.12)', borderRadius: 14, padding: '16px 20px', marginBottom: 28, textAlign: 'left' }}>
+            <p style={{ color: '#555', fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', marginBottom: 6 }}>📋 ISTRUZIONI</p>
+            <p style={{ color: '#888', fontSize: 13, lineHeight: 1.7 }}>{order.instructions}</p>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button className="btn-ghost" onClick={copy} style={{ ...G.btnGhost, flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            {copied ? <><Check size={15} color="#22c55e" /><span style={{ color: '#22c55e' }}>Copiato!</span></> : <><Copy size={15} />Copia Link</>}
+          </button>
+          <a href={order?.accessLink} target="_blank" rel="noopener noreferrer" style={{ flex: 1, background: '#e50914', borderRadius: 12, padding: '12px 20px', color: '#fff', fontWeight: 700, fontSize: 14, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            Apri Link <ExternalLink size={14} />
+          </a>
+        </div>
+        <button className="btn-ghost" onClick={goHome} style={{ ...G.btnGhost, marginTop: 12, width: '100%' }}>Riscatta un'altra chiave</button>
+      </div>
+    </div>
+  );
+}
+
+/* ─── ADMIN ─────────────────────────────────────────────── */
+function AdminView({ isAdmin, setIsAdmin, keys, setKeys, orders, tab, setTab, goHome }) {
+  const [creds, setCreds] = useState({ e: '', p: '' });
+  const [loginErr, setLoginErr] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [panel, setPanel] = useState(null); // null | { mode: 'add'|'edit', key: {} }
+
+  if (!isAdmin) {
+    return (
+      <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'radial-gradient(ellipse 70% 40% at 50% 0%, rgba(120,0,0,0.3) 0%, transparent 60%), #080808' }}>
+        <div className="fade-up" style={{ ...G.card, padding: 44, width: '100%', maxWidth: 380, textAlign: 'center' }}>
+          <div style={{ marginBottom: 32 }}>
+            <div style={{ width: 52, height: 52, borderRadius: 14, background: 'rgba(229,9,20,0.1)', border: '1px solid rgba(229,9,20,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+              <Lock size={22} color="#e50914" />
+            </div>
+            <h1 style={{ fontWeight: 900, fontSize: 24 }}><span style={{ color: '#fff' }}>SAINT</span><span style={{ color: '#e50914' }}>REDEEM</span></h1>
+            <p style={{ color: '#444', fontSize: 13, marginTop: 6 }}>Accesso riservato al pannello admin</p>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <input className="input-field" style={G.input} placeholder="Email" type="email" onChange={e => setCreds(c => ({ ...c, e: e.target.value }))} />
+            <div style={{ position: 'relative' }}>
+              <input className="input-field" style={{ ...G.input, paddingRight: 44 }} placeholder="Password" type={showPass ? 'text' : 'password'} onChange={e => setCreds(c => ({ ...c, p: e.target.value }))} onKeyDown={e => e.key === 'Enter' && doLogin()} />
+              <button onClick={() => setShowPass(s => !s)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#555' }}>
+                {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            {loginErr && <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#e50914', fontSize: 12 }}><AlertCircle size={13} />{loginErr}</div>}
+            <button className="btn-red" onClick={() => {
+              if (creds.e === ADMIN_EMAIL && creds.p === ADMIN_PASS) { setIsAdmin(true); setLoginErr(''); }
+              else setLoginErr('Credenziali non valide.');
+            }} style={{ ...G.btn, marginTop: 4 }}>Accedi al Pannello</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const totalKeys = keys.length;
+  const availableKeys = keys.filter(k => isAvailable(k)).length;
+  const usedKeys = keys.filter(k => k.usesLeft < k.maxUses).length;
+  const expiredKeys = keys.filter(k => isExpired(k)).length;
+
+  const handleSaveKey = (keyData) => {
+    if (panel.mode === 'add') {
+      setKeys(prev => [...prev, { ...keyData, id: Date.now().toString(), createdAt: new Date().toISOString(), usesLeft: parseInt(keyData.maxUses) }]);
+    } else {
+      setKeys(prev => prev.map(k => k.id === panel.key.id ? { ...k, ...keyData } : k));
+    }
+    setPanel(null);
+  };
+
+  return (
+    <div className="admin-layout" style={{ display: 'flex', minHeight: 'calc(100vh - 60px)' }}>
+      {/* Sidebar */}
+      <aside className="sidebar" style={{ width: 220, background: '#0d0d0d', borderRight: '1px solid rgba(255,255,255,0.05)', padding: '24px 12px', flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ marginBottom: 8, padding: '0 12px 16px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#333', letterSpacing: '0.08em' }}>PANNELLO ADMIN</span>
+        </div>
+        <nav style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
+          {[
+            { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+            { id: 'licenses', label: 'Licenze', icon: Key },
+            { id: 'orders', label: 'Log Ordini', icon: FileText },
+          ].map(({ id, label, icon: Icon }) => (
+            <button key={id} className="tab-btn" onClick={() => setTab(id)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 10, background: tab === id ? 'rgba(229,9,20,0.1)' : 'transparent', border: tab === id ? '1px solid rgba(229,9,20,0.2)' : '1px solid transparent', color: tab === id ? '#e50914' : '#555', fontWeight: 600, fontSize: 13, cursor: 'pointer', transition: 'all 0.15s', fontFamily: 'Inter, sans-serif', textAlign: 'left', width: '100%' }}>
+              <Icon size={15} />{label}
+            </button>
+          ))}
+        </nav>
+        <button onClick={() => { setIsAdmin(false); goHome(); }} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 10, background: 'none', border: '1px solid rgba(229,9,20,0.15)', color: '#e50914', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'Inter, sans-serif', width: '100%' }}>
+          <LogOut size={15} />Logout
+        </button>
+      </aside>
+
+      {/* Main */}
+      <main style={{ flex: 1, padding: '32px 28px', overflowY: 'auto', background: '#080808' }}>
+        {tab === 'dashboard' && <DashboardTab keys={keys} orders={orders} totalKeys={totalKeys} availableKeys={availableKeys} usedKeys={usedKeys} expiredKeys={expiredKeys} setTab={setTab} />}
+        {tab === 'licenses' && <LicensesTab keys={keys} setKeys={setKeys} onEdit={(k) => setPanel({ mode: 'edit', key: k })} onAdd={() => setPanel({ mode: 'add', key: null })} />}
+        {tab === 'orders' && <OrdersTab orders={orders} />}
+      </main>
+
+      {/* Slide Panel */}
+      {panel && (
+        <KeyPanel mode={panel.mode} keyData={panel.key} onSave={handleSaveKey} onClose={() => setPanel(null)} />
+      )}
+    </div>
+  );
+}
+
+/* ─── DASHBOARD TAB ─────────────────────────────────────── */
+function DashboardTab({ keys, orders, totalKeys, availableKeys, usedKeys, expiredKeys, setTab }) {
+  const stats = [
+    { label: 'Totale Licenze', value: totalKeys, icon: Key, color: '#e50914', bg: 'rgba(229,9,20,0.08)' },
+    { label: 'Disponibili', value: availableKeys, icon: CheckCircle, color: '#22c55e', bg: 'rgba(34,197,94,0.08)' },
+    { label: 'Utilizzate', value: usedKeys, icon: Users, color: '#f59e0b', bg: 'rgba(245,158,11,0.08)' },
+    { label: 'Scadute', value: expiredKeys, icon: Clock, color: '#6b7280', bg: 'rgba(107,114,128,0.08)' },
+  ];
+
+  return (
+    <div>
+      <div style={{ marginBottom: 32 }}>
+        <h2 style={{ fontWeight: 800, fontSize: 24, marginBottom: 4 }}>Dashboard</h2>
+        <p style={{ color: '#444', fontSize: 13 }}>{new Date().toLocaleDateString('it-IT', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+      </div>
+
+      <div className="three-col" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 32 }}>
+        {stats.map(({ label, value, icon: Icon, color, bg }) => (
+          <div key={label} style={{ background: bg, border: `1px solid ${color}20`, borderRadius: 16, padding: '20px 22px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <p style={{ color: '#555', fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', marginBottom: 8 }}>{label.toUpperCase()}</p>
+                <p style={{ fontSize: 36, fontWeight: 900, color, lineHeight: 1 }}>{value}</p>
+              </div>
+              <div style={{ width: 36, height: 36, borderRadius: 10, background: `${color}15`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Icon size={18} color={color} />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Recent orders */}
+      <div style={{ ...G.card, padding: 24 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+          <h3 style={{ fontWeight: 700, fontSize: 16 }}>Ultimi Ordini</h3>
+          <button onClick={() => setTab('orders')} style={{ fontSize: 12, color: '#e50914', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Inter, sans-serif', fontWeight: 600 }}>Vedi tutti →</button>
+        </div>
+        {orders.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '32px 0', color: '#333' }}>
+            <FileText size={32} style={{ marginBottom: 12, opacity: 0.3 }} />
+            <p style={{ fontSize: 13 }}>Nessun ordine ancora</p>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+            {orders.slice(0, 5).map((o, i) => (
+              <div key={o.id} className="row-hover" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 8px', borderBottom: i < Math.min(orders.length, 5) - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none', transition: 'background 0.15s' }}>
+                <div>
+                  <p style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>{maskEmail(o.email)}</p>
+                  <p style={{ color: '#444', fontSize: 11, fontFamily: 'monospace' }}>{o.keyCode}</p>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <span className="badge-green" style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 100 }}>Completato</span>
+                  <p style={{ color: '#333', fontSize: 11, marginTop: 4 }}>{fmtDate(o.timestamp)}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─── LICENSES TAB ──────────────────────────────────────── */
+function LicensesTab({ keys, setKeys, onEdit, onAdd }) {
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+        <div>
+          <h2 style={{ fontWeight: 800, fontSize: 24, marginBottom: 4 }}>Licenze</h2>
+          <p style={{ color: '#444', fontSize: 13 }}>{keys.length} licenz{keys.length === 1 ? 'a' : 'e'} registrat{keys.length === 1 ? 'a' : 'e'}</p>
+        </div>
+        <button className="btn-red" onClick={onAdd} style={{ ...G.btn, width: 'auto', padding: '11px 20px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+          <Plus size={15} />Nuova Licenza
+        </button>
+      </div>
+
+      <div style={{ ...G.card, overflow: 'hidden' }}>
+        {/* Header */}
+        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr auto', gap: 12, padding: '12px 20px', borderBottom: '1px solid rgba(255,255,255,0.05)', background: 'rgba(255,255,255,0.02)' }}>
+          {['CODICE', 'PRODOTTO', 'DURATA', 'UTILIZZI', 'STATO', ''].map(h => (
+            <span key={h} style={{ fontSize: 10, fontWeight: 700, color: '#333', letterSpacing: '0.08em' }}>{h}</span>
+          ))}
+        </div>
+
+        {keys.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '48px 0', color: '#333' }}>
+            <Key size={32} style={{ marginBottom: 12, opacity: 0.3 }} />
+            <p style={{ fontSize: 13 }}>Nessuna licenza. Creane una!</p>
+          </div>
+        ) : (
+          keys.map((k, i) => {
+            const avail = isAvailable(k);
+            const exp = isExpired(k);
+            return (
+              <div key={k.id} className="row-hover" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr auto', gap: 12, padding: '14px 20px', borderBottom: i < keys.length - 1 ? '1px solid rgba(255,255,255,0.03)' : 'none', alignItems: 'center', transition: 'background 0.15s' }}>
+                <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#ccc' }}>{k.code}</span>
+                <span style={{ fontSize: 12, color: '#888', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{k.productName}</span>
+                <span style={{ fontSize: 12, color: '#666' }}>{k.duration}</span>
+                <div>
+                  <span style={{ fontSize: 12, color: k.usesLeft > 0 ? '#22c55e' : '#e50914', fontWeight: 700 }}>{k.usesLeft}</span>
+                  <span style={{ fontSize: 11, color: '#333' }}>/{k.maxUses}</span>
+                </div>
+                <span className={exp ? 'badge-yellow' : avail ? 'badge-green' : 'badge-red'} style={{ fontSize: 10, fontWeight: 700, padding: '3px 10px', borderRadius: 100, whiteSpace: 'nowrap' }}>
+                  {exp ? 'Scaduta' : avail ? 'Disponibile' : 'Esaurita'}
+                </span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button onClick={() => onEdit(k)} style={{ background: 'rgba(255,255,255,0.05)', border: 'none', borderRadius: 8, padding: '6px 8px', cursor: 'pointer', color: '#888', transition: 'all 0.15s' }}>
+                    <Edit3 size={13} />
+                  </button>
+                  <button onClick={() => setKeys(prev => prev.filter(x => x.id !== k.id))} style={{ background: 'rgba(229,9,20,0.08)', border: 'none', borderRadius: 8, padding: '6px 8px', cursor: 'pointer', color: '#e50914', transition: 'all 0.15s' }}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─── ORDERS TAB ────────────────────────────────────────── */
+function OrdersTab({ orders }) {
+  return (
+    <div>
+      <div style={{ marginBottom: 24 }}>
+        <h2 style={{ fontWeight: 800, fontSize: 24, marginBottom: 4 }}>Log Ordini</h2>
+        <p style={{ color: '#444', fontSize: 13 }}>{orders.length} ordin{orders.length === 1 ? 'e' : 'i'} registrat{orders.length === 1 ? 'o' : 'i'}</p>
+      </div>
+      <div style={{ ...G.card, overflow: 'hidden' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1.8fr 1fr 1.5fr 1fr auto', gap: 12, padding: '12px 20px', borderBottom: '1px solid rgba(255,255,255,0.05)', background: 'rgba(255,255,255,0.02)' }}>
+          {['DATA / ORA', 'EMAIL', 'CODICE', 'PRODOTTO', 'STATO'].map(h => (
+            <span key={h} style={{ fontSize: 10, fontWeight: 700, color: '#333', letterSpacing: '0.08em' }}>{h}</span>
+          ))}
+        </div>
+        {orders.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '48px 0', color: '#333' }}>
+            <FileText size={32} style={{ marginBottom: 12, opacity: 0.3 }} />
+            <p style={{ fontSize: 13 }}>Nessun ordine ancora</p>
+          </div>
+        ) : (
+          orders.map((o, i) => (
+            <div key={o.id} className="row-hover" style={{ display: 'grid', gridTemplateColumns: '1.8fr 1fr 1.5fr 1fr auto', gap: 12, padding: '14px 20px', borderBottom: i < orders.length - 1 ? '1px solid rgba(255,255,255,0.03)' : 'none', alignItems: 'center', transition: 'background 0.15s' }}>
+              <span style={{ fontSize: 12, color: '#555' }}>{fmtDate(o.timestamp)}</span>
+              <span style={{ fontSize: 12, color: '#888' }}>{maskEmail(o.email)}</span>
+              <span style={{ fontFamily: 'monospace', fontSize: 11, color: '#666', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.keyCode}</span>
+              <span style={{ fontSize: 12, color: '#888', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.productName}</span>
+              <span className="badge-green" style={{ fontSize: 10, fontWeight: 700, padding: '3px 10px', borderRadius: 100 }}>Completato</span>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─── KEY PANEL ─────────────────────────────────────────── */
+function KeyPanel({ mode, keyData, onSave, onClose }) {
+  const [form, setForm] = useState({
+    code: keyData?.code || '',
+    productName: keyData?.productName || '',
+    duration: keyData?.duration || '1 Mese',
+    maxUses: keyData?.maxUses?.toString() || '1',
+    usesLeft: keyData?.usesLeft?.toString() || '1',
+    expiresAt: keyData?.expiresAt || '',
+    checkoutMessage: keyData?.checkoutMessage || '',
+    accessLink: keyData?.accessLink || '',
+    instructions: keyData?.instructions || '',
+    active: keyData?.active !== false,
+  });
+
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const handleSave = () => {
+    if (!form.code.trim() || !form.productName.trim() || !form.accessLink.trim()) return;
+    onSave({ ...form, maxUses: parseInt(form.maxUses) || 1, usesLeft: mode === 'add' ? parseInt(form.maxUses) || 1 : parseInt(form.usesLeft) });
+  };
+
+  return (
+    <>
+      <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)', zIndex: 200 }} />
+      <div style={{ position: 'fixed', right: 0, top: 0, bottom: 0, width: '100%', maxWidth: 480, background: '#0f0f0f', borderLeft: '1px solid rgba(255,255,255,0.07)', zIndex: 201, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ padding: '24px 28px', borderBottom: '1px solid rgba(255,255,255,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h3 style={{ fontWeight: 800, fontSize: 18 }}>{mode === 'add' ? 'Nuova Licenza' : 'Modifica Licenza'}</h3>
+          <button onClick={onClose} style={{ background: 'rgba(255,255,255,0.05)', border: 'none', borderRadius: 8, padding: '6px 8px', cursor: 'pointer', color: '#888' }}><X size={16} /></button>
+        </div>
+
+        <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20, flex: 1 }}>
+          <Field label="Codice Licenza *" icon={Hash}>
+            <input className="input-field" style={G.input} value={form.code} onChange={e => set('code', e.target.value)} placeholder="SPOTIFY-SAINT782JKY" />
+          </Field>
+          <Field label="Nome Prodotto *" icon={Package}>
+            <input className="input-field" style={G.input} value={form.productName} onChange={e => set('productName', e.target.value)} placeholder="Spotify Premium 2 Mesi" />
+          </Field>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <Field label="Durata" icon={Calendar}>
+              <select className="input-field" style={{ ...G.input, cursor: 'pointer' }} value={form.duration} onChange={e => set('duration', e.target.value)}>
+                {['1 Settimana', '1 Mese', '2 Mesi', '3 Mesi', '6 Mesi', '1 Anno', 'A vita'].map(d => <option key={d} value={d}>{d}</option>)}
+              </select>
+            </Field>
+            <Field label="Utilizzi Max" icon={Users}>
+              <input className="input-field" style={G.input} type="number" min="1" value={form.maxUses} onChange={e => set('maxUses', e.target.value)} />
+            </Field>
+          </div>
+          {mode === 'edit' && (
+            <Field label="Utilizzi Rimanenti" icon={TrendingUp}>
+              <input className="input-field" style={G.input} type="number" min="0" value={form.usesLeft} onChange={e => set('usesLeft', e.target.value)} />
+            </Field>
+          )}
+          <Field label="Scadenza (opzionale)" icon={Clock}>
+            <input className="input-field" style={G.input} type="datetime-local" value={form.expiresAt} onChange={e => set('expiresAt', e.target.value)} />
+          </Field>
+          <Field label="Link di Accesso *" icon={Link}>
+            <input className="input-field" style={G.input} type="url" value={form.accessLink} onChange={e => set('accessLink', e.target.value)} placeholder="https://..." />
+          </Field>
+          <Field label="Messaggio al Checkout" icon={FileText}>
+            <textarea className="input-field" style={{ ...G.input, minHeight: 90, resize: 'vertical', lineHeight: 1.6 }} value={form.checkoutMessage} onChange={e => set('checkoutMessage', e.target.value)} placeholder="Testo visualizzato all'utente al completamento dell'ordine..." />
+          </Field>
+          <Field label="Istruzioni Prodotto" icon={Info}>
+            <textarea className="input-field" style={{ ...G.input, minHeight: 90, resize: 'vertical', lineHeight: 1.6 }} value={form.instructions} onChange={e => set('instructions', e.target.value)} placeholder="Istruzioni per utilizzare il prodotto..." />
+          </Field>
+
+          {/* Active toggle */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12, padding: '14px 16px' }}>
+            <div>
+              <p style={{ fontSize: 13, fontWeight: 600 }}>Licenza Attiva</p>
+              <p style={{ fontSize: 12, color: '#444', marginTop: 2 }}>Disattiva per bloccare il riscatto</p>
+            </div>
+            <button onClick={() => set('active', !form.active)} style={{ width: 44, height: 24, borderRadius: 100, background: form.active ? '#e50914' : 'rgba(255,255,255,0.1)', border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s' }}>
+              <div style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff', position: 'absolute', top: 3, left: form.active ? 23 : 3, transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.4)' }} />
+            </button>
+          </div>
+        </div>
+
+        <div style={{ padding: '20px 28px', borderTop: '1px solid rgba(255,255,255,0.05)', display: 'flex', gap: 10 }}>
+          <button className="btn-ghost" onClick={onClose} style={{ ...G.btnGhost, flex: 1 }}>Annulla</button>
+          <button className="btn-red" onClick={handleSave} style={{ ...G.btn, flex: 2 }}>
+            {mode === 'add' ? 'Crea Licenza' : 'Salva Modifiche'}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Field({ label, icon: Icon, children }) {
+  return (
+    <div>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, color: '#444', letterSpacing: '0.07em', marginBottom: 8 }}>
+        {Icon && <Icon size={11} />}{label}
+      </label>
+      {children}
+    </div>
+  );
+}
